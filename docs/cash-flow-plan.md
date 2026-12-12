@@ -97,7 +97,7 @@ Item types this implies:
 | 152 Rent (second) | Monthly, 1st | Moves to the next business day if needed |
 | Stewart Pay (SR) | Every 2 weeks from an anchor payday (Thursdays) | Some months have three paydays |
 | Kerri Pay (KA) | Twice a month, on the 15th and the last day of the month | |
-| Child Tax Benefit | Once a month, exact day unknown | Stored with an estimated day and a "date uncertain" flag. The second line in the spreadsheet is usually zero and is dropped. |
+| Child Tax Benefit | Once a month, exact day unknown | Stored with an estimated day, like every projected date until it's changed. The second line in the spreadsheet is usually zero and is dropped. |
 | BC Hydro | Every 2 months | Variable amount |
 | Fortis | Monthly | Variable amount |
 | Credit card payments | Monthly, on each card's due day | Variable amount (the statement balance) |
@@ -267,10 +267,9 @@ impliedDailySpend(p) = impliedSpend(p) / days(p)    (compared against the $50 ra
   rate later changes, past months keep the rate they were planned with.
 - The running balance column applies items in posting-date order inside
   the period, so the low point inside a period is visible too.
-- An item with an uncertain date (Child Tax Benefit) is placed on its
-  estimated day and shown as "~Oct 20". When the lowest projected balance
-  is calculated, an uncertain deposit is counted at the **end** of its
-  period, so the warning errs on the cautious side.
+- Every projected date is an estimate until the user changes it, so no
+  item carries a separate "date uncertain" flag (one existed early on and
+  was retired; `normalizeState` drops it from old stores on read).
 - All of this lives in one pure module, `src/lib/cashflow.ts`, so the UI and
   tests share it.
 
@@ -355,7 +354,6 @@ export interface CashFlowItem {          // the recurring template
   // confirmation number but still tracked. Only "manual" items ever ask
   // to be scheduled. Absent means "manual".
   settlement?: "manual" | "auto" | "external";
-  dateUncertain?: boolean; // Child Tax Benefit: the day is an estimate
   owner?: string;          // household member: "SR" | "KA"
   matchText?: string;      // phase 5: substring to match bank lines
   cardId?: string;         // phase 6: link a card-payment bill to its Card
@@ -395,7 +393,6 @@ export interface CashFlowEntry {        // one occurrence in one month
   dueDate: string;         // nominal date
   postingDate: string;     // expected, business-day-adjusted
   postedDate?: string;     // actual; once set, decides month and period
-  dateUncertain?: boolean;
   expectedAmount: number;
   actualAmount?: number;
   status: EntryStatus;
@@ -780,8 +777,8 @@ afterwards.
 - **Rent** is two monthly payments: part 1 on the last day of the month
   and part 2 on the 1st. Both roll to the next business day, which is why
   they often post together on the 1st (section 2.2).
-- **Child Tax Benefit** is one payment a month with an uncertain date. The
-  second spreadsheet line is dropped.
+- **Child Tax Benefit** is one payment a month on an estimated day, which
+  the user moves once it posts. The second spreadsheet line is dropped.
 - **SR's pay** is every 2 weeks. **KA's pay** is on the 15th and the last
   day of the month.
 - **BC Hydro** bills every 2 months. **Fortis** bills monthly.

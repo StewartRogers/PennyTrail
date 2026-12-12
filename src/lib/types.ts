@@ -189,7 +189,6 @@ export interface CashFlowItem {
   recurrence: Recurrence;
   roll: RollRule;
   settlement: Settlement;
-  dateUncertain?: boolean;
   owner?: string;
   // Case-insensitive text that identifies this item's bank lines
   // ("BC HYDRO", "E-TRANSFER SEND <landlord>") for import matching.
@@ -245,7 +244,6 @@ export interface CashFlowEntry {
   actualAmount?: number;
   status: EntryStatus;
   settlement?: Settlement;
-  dateUncertain?: boolean;
   scheduledDate?: string;
   confirmationCode?: string;
   // When confirmationCode was entered (ISO date-time, set by the server).

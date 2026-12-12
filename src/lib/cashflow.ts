@@ -236,24 +236,14 @@ export function summarizeMonth(month: CashFlowMonth, monthEntries: CashFlowEntry
     const recorded = period.actualBalance !== undefined;
 
     if (!recorded) {
-      // Weekly Spend is taken at the start of the period; a deposit whose
-      // date is only an estimate is assumed to arrive at the very end, so
-      // the warning errs on the cautious side.
+      // Weekly Spend is taken at the start of the period, so the warning
+      // errs on the cautious side.
       let running = periodOpening - spend;
       consider(running, span.start);
-      const late: CashFlowEntry[] = [];
       for (const entry of buckets[index]) {
         if (!countsTowardBalance(entry)) continue;
-        if (entry.dateUncertain && entry.kind === "deposit") {
-          late.push(entry);
-          continue;
-        }
         running += signedCents(entry);
         consider(running, entryDate(entry));
-      }
-      for (const entry of late) {
-        running += signedCents(entry);
-        consider(running, span.end);
       }
     }
 
@@ -401,7 +391,6 @@ export function generateMonthEntries(args: {
         expectedAmount: expectedAmountFor(item, existing),
         status: "projected",
         settlement: item.settlement,
-        ...(item.dateUncertain ? { dateUncertain: true } : {}),
       });
     }
   }

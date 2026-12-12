@@ -43,10 +43,6 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/cashflow/i
     if (roll) item.roll = roll;
     if (settlement) item.settlement = settlement;
     if (body.amountMode === "fixed" || body.amountMode === "variable") item.amountMode = body.amountMode;
-    if (typeof body.dateUncertain === "boolean") {
-      if (body.dateUncertain) item.dateUncertain = true;
-      else delete item.dateUncertain;
-    }
     if (typeof body.active === "boolean") item.active = body.active;
     for (const [field, read] of [["owner", owner], ["matchText", matchText], ["notes", notes]] as const) {
       if (body[field] === undefined) continue;
@@ -63,8 +59,6 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/cashflow/i
         e.kind = item.kind;
         e.settlement = item.settlement;
         e.expectedAmount = expectedAmountFor(item, state.cashFlowEntries);
-        if (item.dateUncertain) e.dateUncertain = true;
-        else delete e.dateUncertain;
         touched.add(e.monthId);
         updated++;
       }

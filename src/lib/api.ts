@@ -251,7 +251,7 @@ export function addCashFlowEntry(input: { monthId: string; name: string; kind: "
 
 export function updateCashFlowEntry(
   id: string,
-  patch: Partial<Pick<CashFlowEntry, "name" | "kind" | "status" | "settlement" | "expectedAmount" | "postingDate" | "dateUncertain">> & {
+  patch: Partial<Pick<CashFlowEntry, "name" | "kind" | "status" | "settlement" | "expectedAmount" | "postingDate">> & {
     actualAmount?: number | null;
     postedDate?: string | null;
     scheduledDate?: string | null;

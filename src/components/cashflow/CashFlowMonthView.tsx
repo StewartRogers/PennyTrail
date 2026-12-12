@@ -487,10 +487,8 @@ function EntryRowView({ row, run }: { row: EntryRow; run: Run }) {
           onCommit={(v) => update(e.postedDate !== undefined ? { postedDate: v } : { postingDate: v })}
         />
         {/* No "due" date here: a projected date is just the plan, and the user
-            moves it to the day it was actually paid. */}
-        {e.dateUncertain && (
-          <div style={{ fontSize: 10.5, color: "var(--muted)", paddingLeft: 4 }}>date is an estimate</div>
-        )}
+            moves it to the day it was actually paid. Nor an "estimate" note:
+            every projected date is an estimate until the user changes it. */}
       </td>
       {/* Withdrawals (money out) in the first column, deposits in the second. */}
       {e.kind === "bill" ? (

@@ -24,7 +24,6 @@ interface Draft {
   recurrence: Recurrence;
   roll: RollRule;
   settlement: Settlement;
-  dateUncertain: boolean;
   owner: string;
   matchText: string;
   active: boolean;
@@ -39,7 +38,6 @@ function draftFrom(item?: CashFlowItem): Draft {
     recurrence: item?.recurrence ?? { type: "monthly", day: 1 },
     roll: item?.roll ?? "next",
     settlement: item?.settlement ?? "manual",
-    dateUncertain: item?.dateUncertain ?? false,
     owner: item?.owner ?? "",
     matchText: item?.matchText ?? "",
     active: item?.active ?? true,
@@ -203,10 +201,6 @@ function ItemForm({ initial, onSave, onCancel, saveLabel, showApply }: { initial
       </div>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
         <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <input type="checkbox" checked={d.dateUncertain} onChange={(e) => set("dateUncertain", e.target.checked)} />
-          The date is an estimate
-        </label>
-        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <input type="checkbox" checked={d.active} onChange={(e) => set("active", e.target.checked)} />
           Active (added to new months)
         </label>
@@ -242,7 +236,6 @@ function payload(d: Draft) {
     recurrence: d.recurrence,
     roll: d.roll,
     settlement: d.settlement,
-    dateUncertain: d.dateUncertain,
     owner: d.owner.trim(),
     matchText: d.matchText.trim(),
     active: d.active,
@@ -329,7 +322,7 @@ export function RecurringItems({ appState, onReload, accountId }: { appState: Ap
                     ) : (
                       <tr key={item.id}>
                         <td style={{ ...tdStyle, paddingLeft: 16, fontWeight: 600 }}>
-                          {item.name} {item.owner && <Tag>{item.owner}</Tag>} {item.dateUncertain && <Tag title="The date is an estimate">~date</Tag>}
+                          {item.name} {item.owner && <Tag>{item.owner}</Tag>}
                         </td>
                         <td style={tdStyle}>
                           {describeRecurrence(item.recurrence)}

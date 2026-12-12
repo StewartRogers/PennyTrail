@@ -126,7 +126,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   rows are greyed out; `normalizeState` maps the retired `planned` /
   `scheduled` / `posted` on read, so don't reintroduce them. Only the user
   changes a status: nothing (bank matching, unmatching, editing a date or
-  amount) may set one as a side effect.
+  amount) may set one as a side effect. Every projected date is an
+  estimate until the user changes it, so there is no per-item "date is an
+  estimate" flag; the retired `dateUncertain` is dropped on read.
 - **Month Chart (`cf-chart`) is a read-only view of This Month's month.**
   Both screens share `MonthHeader` and App's `cfMonthKey`, so they always
   show the same month. Its numbers come from `monthFlow` in

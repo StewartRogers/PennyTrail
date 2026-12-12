@@ -66,10 +66,6 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/cashflow/e
       if (notes.value) entry.notes = notes.value;
       else delete entry.notes;
     }
-    if (typeof body.dateUncertain === "boolean") {
-      if (body.dateUncertain) entry.dateUncertain = true;
-      else delete entry.dateUncertain;
-    }
     if (postedDate.value === null) delete entry.postedDate;
     else if (postedDate.value !== undefined) entry.postedDate = postedDate.value;
     // A date set by hand is the date: the nominal due date follows it.

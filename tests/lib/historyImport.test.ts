@@ -337,11 +337,10 @@ describe("seedItems", () => {
     expect(byName("152 Home Insurance").defaultAmount).toBe(28.92);
   });
 
-  it("marks the Child Tax Benefit's date as uncertain", () => {
+  it("seeds the Child Tax Benefit as a monthly deposit someone else sends", () => {
     const ctb = byName("Child Tax Benefit");
     expect(ctb.recurrence).toEqual({ type: "monthly", day: 20 });
     expect(ctb.settlement).toBe("external");
-    expect(ctb.dateUncertain).toBe(true);
     expect(ctb.kind).toBe("deposit");
   });
 
@@ -515,7 +514,7 @@ describe("buildHistoryImport", () => {
   it("links entries to seeded items and creates those items", () => {
     const seeded = seedItems(parsed, holidays);
     // Two months isn't enough history for an item; seed one by hand.
-    const sr = { key: normalizeItemName("Stewart Pay").key, name: "Stewart Pay", kind: "deposit" as const, amountMode: "fixed" as const, defaultAmount: 3000, recurrence: { type: "everyNWeeks" as const, n: 2, anchorDate: "2026-10-15" }, settlement: "auto" as const, dateUncertain: false, active: true, monthsSeen: 3 };
+    const sr = { key: normalizeItemName("Stewart Pay").key, name: "Stewart Pay", kind: "deposit" as const, amountMode: "fixed" as const, defaultAmount: 3000, recurrence: { type: "everyNWeeks" as const, n: 2, anchorDate: "2026-10-15" }, settlement: "auto" as const, active: true, monthsSeen: 3 };
     expect(seeded).toEqual([]);
     const plan = build({ seeded: [sr] });
     expect(plan.items).toHaveLength(1);
@@ -528,14 +527,14 @@ describe("buildHistoryImport", () => {
 
   it("reuses an existing item with the same name instead of duplicating it", () => {
     const existing: CashFlowItem = { id: "item_sr", accountId: "acct", name: "Stewart Pay", kind: "deposit", amountMode: "fixed", defaultAmount: 1, recurrence: { type: "monthly", day: 1 }, roll: "previous", settlement: "auto", active: true };
-    const sr = { key: normalizeItemName("Stewart Pay").key, name: "Stewart Pay", kind: "deposit" as const, amountMode: "fixed" as const, defaultAmount: 3000, recurrence: { type: "monthly" as const, day: 1 }, settlement: "auto" as const, dateUncertain: false, active: true, monthsSeen: 3 };
+    const sr = { key: normalizeItemName("Stewart Pay").key, name: "Stewart Pay", kind: "deposit" as const, amountMode: "fixed" as const, defaultAmount: 3000, recurrence: { type: "monthly" as const, day: 1 }, settlement: "auto" as const, active: true, monthsSeen: 3 };
     const plan = build({ seeded: [sr], existingItems: [existing] });
     expect(plan.items).toEqual([]);
     expect(plan.entries.filter((e) => e.name === "Stewart Pay").every((e) => e.itemId === "item_sr")).toBe(true);
   });
 
   it("imports a name marked one-off without an item", () => {
-    const sr = { key: normalizeItemName("Stewart Pay").key, name: "Stewart Pay", kind: "deposit" as const, amountMode: "fixed" as const, defaultAmount: 3000, recurrence: { type: "monthly" as const, day: 1 }, settlement: "auto" as const, dateUncertain: false, active: true, monthsSeen: 3 };
+    const sr = { key: normalizeItemName("Stewart Pay").key, name: "Stewart Pay", kind: "deposit" as const, amountMode: "fixed" as const, defaultAmount: 3000, recurrence: { type: "monthly" as const, day: 1 }, settlement: "auto" as const, active: true, monthsSeen: 3 };
     const plan = build({ seeded: [sr], oneOffKeys: new Set([sr.key]) });
     expect(plan.items).toEqual([]);
     expect(plan.entries.filter((e) => e.name === "Stewart Pay").every((e) => e.itemId === null)).toBe(true);

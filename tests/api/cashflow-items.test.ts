@@ -76,10 +76,9 @@ describe("PATCH /api/cashflow/items/[id]", () => {
   it("clears optional text with an empty string and toggles flags", async () => {
     const account = await setup();
     const { body: item } = await createItem({ accountId: account.id, name: "CTB", kind: "deposit", defaultAmount: 500, owner: "KA", matchText: "CCB", recurrence: { type: "monthly", day: 20 } });
-    const { body } = await patchItem(item.id, { owner: "", matchText: "CANADA CHILD", dateUncertain: true, active: false });
+    const { body } = await patchItem(item.id, { owner: "", matchText: "CANADA CHILD", active: false });
     expect(body.item.owner).toBeUndefined();
     expect(body.item.matchText).toBe("CANADA CHILD");
-    expect(body.item.dateUncertain).toBe(true);
     expect(body.item.active).toBe(false);
   });
 

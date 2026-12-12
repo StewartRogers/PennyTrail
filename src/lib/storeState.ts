@@ -40,6 +40,13 @@ export function normalizeState(parsed: unknown, source: string): AppState {
     if (entry.status === "planned" || entry.status === "scheduled") entry.status = "projected";
     else if (entry.status === "posted") entry.status = "actual";
   }
+  // Items and entries once carried a "date is an estimate" flag; every
+  // projected date is an estimate, so the flag was retired. Drop it on read.
+  for (const key of ["cashFlowItems", "cashFlowEntries"] as const) {
+    for (const row of state[key] as Record<string, unknown>[]) {
+      if (row !== null && typeof row === "object") delete row.dateUncertain;
+    }
+  }
   return state as unknown as AppState;
 }
 

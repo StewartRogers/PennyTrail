@@ -12,6 +12,17 @@ describe("normalizeState", () => {
     expect(state.cashFlowEntries[1].confirmationCode).toBe("123");
   });
 
+  it("drops the retired date-is-an-estimate flag from items and entries", () => {
+    const stored = {
+      ...emptyState(),
+      cashFlowItems: [{ id: "i", name: "CTB", dateUncertain: true }],
+      cashFlowEntries: [{ id: "e", status: "projected", dateUncertain: true }],
+    };
+    const state = normalizeState(stored, "test");
+    expect(state.cashFlowItems[0]).toEqual({ id: "i", name: "CTB" });
+    expect(state.cashFlowEntries[0]).toEqual({ id: "e", status: "projected" });
+  });
+
   it("fills in a missing collection", () => {
     expect(normalizeState({ cards: [] }, "test").cashFlowEntries).toEqual([]);
   });

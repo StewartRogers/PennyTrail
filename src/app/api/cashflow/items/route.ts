@@ -42,7 +42,6 @@ export async function POST(request: Request) {
       recurrence,
       roll,
       settlement,
-      ...(body.dateUncertain === true ? { dateUncertain: true } : {}),
       ...(owner.value ? { owner: owner.value } : {}),
       ...(matchText.value ? { matchText: matchText.value } : {}),
       ...(notes.value ? { notes: notes.value } : {}),

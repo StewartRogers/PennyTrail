@@ -195,7 +195,7 @@ describe("summarizeMonth", () => {
       entry({ name: "Simplii", expectedAmount: 754.3, postingDate: "2026-10-09", confirmationCode: "104238" }),
       entry({ name: "BMO Porter", expectedAmount: 0, postingDate: "2026-10-09", status: "skipped" }),
       entry({ name: "SR pay", kind: "deposit", expectedAmount: 3000.5, postingDate: "2026-10-15" }),
-      entry({ name: "Child Tax Benefit", kind: "deposit", expectedAmount: 502.35, postingDate: "2026-10-20", dateUncertain: true, settlement: "external" }),
+      entry({ name: "Child Tax Benefit", kind: "deposit", expectedAmount: 502.35, postingDate: "2026-10-20", settlement: "external" }),
       entry({ name: "BC Hydro", expectedAmount: 188.77, postingDate: "2026-10-23" }),
     ];
     return { m, entries };
@@ -274,17 +274,16 @@ describe("summarizeMonth", () => {
     expect(summarizeMonth(m, entries).lowPoint).toEqual({ balance: 8916.79, date: "2026-10-10" });
   });
 
-  it("assumes an uncertain deposit arrives last when finding the low point", () => {
+  it("counts every deposit on its own date when finding the low point", () => {
     const m = month({ openingBalance: 1000 });
     for (const p of m.periods) p.spendOverride = 0;
     const entries = [
-      entry({ name: "Benefit", kind: "deposit", expectedAmount: 500, postingDate: "2026-10-05", dateUncertain: true }),
+      entry({ name: "Benefit", kind: "deposit", expectedAmount: 500, postingDate: "2026-10-05", settlement: "external" }),
       entry({ name: "Big bill", expectedAmount: 1200, postingDate: "2026-10-07" }),
     ];
     const s = summarizeMonth(m, entries);
-    // On paper the deposit lands first (1000 + 500 − 1200 = 300 at worst),
-    // but the warning must not count on it: 1000 − 1200 = −200.
-    expect(s.lowPoint).toEqual({ balance: -200, date: "2026-10-07" });
+    // The deposit lands before the bill: 1000 + 500 − 1200 = 300.
+    expect(s.lowPoint).toEqual({ balance: 300, date: "2026-10-07" });
     expect(s.projectedClose).toBe(300);
   });
 
@@ -389,7 +388,7 @@ describe("generateMonthEntries", () => {
   const sr = item({ id: "sr", name: "Stewart Pay", kind: "deposit", defaultAmount: 3000, roll: "previous", settlement: "auto", recurrence: { type: "everyNWeeks", n: 2, anchorDate: "2026-10-15" } });
   const ka = item({ id: "ka", name: "Kerri Pay", kind: "deposit", defaultAmount: 2400, roll: "previous", settlement: "auto", recurrence: { type: "semiMonthly", days: [15, "last"] } });
   const hydro = item({ id: "hydro", name: "BC Hydro", amountMode: "variable", defaultAmount: 150, recurrence: { type: "everyNMonths", n: 2, day: 23, anchorMonth: "2026-10" } });
-  const ctb = item({ id: "ctb", name: "Child Tax Benefit", kind: "deposit", defaultAmount: 500, roll: "previous", settlement: "external", dateUncertain: true, recurrence: { type: "monthly", day: 20 } });
+  const ctb = item({ id: "ctb", name: "Child Tax Benefit", kind: "deposit", defaultAmount: 500, roll: "previous", settlement: "external", recurrence: { type: "monthly", day: 20 } });
   const inactive = item({ id: "old", name: "Cancelled card", active: false });
   const otherAccount = item({ id: "other", name: "Other account", accountId: "acct_2" });
   const items = [rent1, rent2, sr, ka, hydro, ctb, inactive, otherAccount];
@@ -473,14 +472,12 @@ describe("generateMonthEntries", () => {
     expect(oct.some((e) => e.itemId === "old" || e.itemId === "other")).toBe(false);
   });
 
-  it("copies settlement and the uncertain-date flag onto the entry", () => {
+  it("copies settlement onto the entry", () => {
     const oct = generate("2026-10");
     const ctbEntry = oct.find((e) => e.itemId === "ctb")!;
     expect(ctbEntry.settlement).toBe("external");
-    expect(ctbEntry.dateUncertain).toBe(true);
     expect(ctbEntry.status).toBe("projected");
     expect(ctbEntry.occurrenceKey).toBe("ctb:2026-10-20");
-    expect(oct.find((e) => e.itemId === "rent1")!.dateUncertain).toBeUndefined();
   });
 
   it("only generates BC Hydro every second month", () => {

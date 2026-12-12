@@ -444,7 +444,6 @@ export interface SeededItem {
   defaultAmount: number;
   recurrence: Recurrence;
   settlement: Settlement;
-  dateUncertain: boolean;
   owner?: string;
   active: boolean;
   monthsSeen: number;
@@ -535,9 +534,6 @@ export function seedItems(months: ParsedMonth[], holidays: ReadonlySet<string>):
       defaultAmount,
       recurrence: inferRecurrence(basis, kind, holidays, latest),
       settlement,
-      // A deposit someone else sends (the Child Tax Benefit) arrives on its
-      // own schedule, so its day is an estimate.
-      dateUncertain: kind === "deposit" && settlement === "external",
       ...(owner ? { owner } : {}),
       // Read off the amount and note, not the status: a cancelled row later
       // in the current month is still Projected.
@@ -629,7 +625,6 @@ export function buildHistoryImport(args: {
       recurrence: s.recurrence,
       roll: s.kind === "bill" ? "next" : "previous",
       settlement: s.settlement,
-      ...(s.dateUncertain ? { dateUncertain: true } : {}),
       ...(s.owner ? { owner: s.owner } : {}),
       active: s.active,
     };
