@@ -1,21 +1,30 @@
 # PennyTrail: Cash Flow expansion plan
 
-Branch: `cash-flow` (created from `main` at `8180052`).
+This is the original design plan for the Cash Flow side, written before it
+was built (on the `cash-flow` branch, created from `main` at `8180052` on
+2026-10-18). It is kept for the reasoning behind the design. **Where it
+disagrees with the code, the code wins**; `AGENTS.md` and the README
+describe the app as it is now.
 
-## Status (2026-10-19)
+## Status (2026-12-12)
 
-Phases 1–5 are built on the `cash-flow` branch, committed locally and not
-pushed. Phase 6 (syncing with the card side) is still to do. `npm test`
-(759 tests), lint, and `next build` all pass.
+Phases 1–5 are built, merged to `main`, and live in production. Phase 6
+(syncing with the card side) has not been started. Since the plan was
+written:
 
-Still needed before this branch is pushed:
+**Changed from the plan**
 
-- **Phase 0's separate Preview database.** Previews still share the
-  production database, so pushing `cash-flow` would run this code against
-  live data. That's a Vercel/Neon change, and it hasn't been made.
-
-Changes from the plan as written:
-
+- **Statuses are `projected`, `actual`, `skipped`, and `excluded`** (a bill
+  paid from another account: listed, but never counted toward the balance).
+  The plan's `planned` / `scheduled` / `posted` were retired; old stores are
+  mapped on read. Statuses only record whether an amount is confirmed, and
+  only the user changes them: bank matching and unmatching copy or clear
+  the bank's date and amount but leave the status alone. Where the sections
+  below say planned, scheduled, or posted, read Projected,
+  Projected-with-a-payment-set-up, and Actual.
+- **No due dates or overdue marking.** This Month shows one date per entry,
+  the projected date until the user changes it. Every projected date is an
+  estimate, so the per-item "date uncertain" flag was retired too.
 - **The bank import is its own screen** (Import Bank CSV), not a mode of the
   card Import wizard, so the card side is untouched. Its column mapping is
   saved on the bank account (`BankAccount.importMapping`), not as a
@@ -24,18 +33,34 @@ Changes from the plan as written:
 - **The .xlsx reader is built in** (`src/lib/xlsx.ts`) instead of `exceljs`.
   It uses the browser's own DecompressionStream and needs no new
   dependency.
-- **The import preview has a "Same item as…" mapping** (`keyMap`) for
+- **The history import had a "Same item as…" mapping** (`keyMap`) for
   renamed cards that the name normaliser can't join on its own, such as
-  "RBC Mastercard (SR)" → "RBC WESTJET (Mastercard)".
-- **Recurring items are created for names seen in at least three months.**
-  Names seen in fewer months import as one-off rows unless they're mapped
-  to an item.
-- **Upcoming flags an item as overdue once its date passes without
-  posting.** Scheduled items count too, because done means posted.
+  "RBC Mastercard (SR)" → "RBC WESTJET (Mastercard)", and created recurring
+  items only for names seen in at least three months (the rest imported as
+  one-off rows unless mapped to an item). Past rows came in Actual and
+  future rows Projected. The dry run over all 35 sheets confirmed every
+  sheet has the same row 1 headings and the same Weekly Spend / END OF
+  WEEK / END OF MONTH labels.
 
-The dry run against the real workbook through the connector (all 35
-sheets) confirmed that every sheet has the same row 1 headings and the same
-Weekly Spend / END OF WEEK / END OF MONTH labels.
+**Added**
+
+- **Month Chart** (section 3.2.1): a printable view of a month's deposits,
+  withdrawals, and balance.
+
+**Removed after being built** (2026-11-11, commit `bc16051`)
+
+- The **Upcoming**, **Spending**, and **History** screens, and the screen
+  for the one-time spreadsheet import. The import's parser
+  (`src/lib/historyImport.ts`) and route (`POST
+  /api/cashflow/history-import`) remain, and the per-period bank spending
+  logic in `src/lib/bankSpending.ts` is still tested but no screen shows
+  it.
+
+**Still open**
+
+- **Phase 0's separate Preview database.** Previews still share the
+  production database (see the README).
+- **Phase 6**, syncing with the card side.
 
 ## 1. Goal
 
@@ -151,12 +176,12 @@ Categories, Vendor Mappings, Cards, Import Templates.
 |---|---|
 | **This Month** (default) | The spreadsheet view: periods, items, statuses, running balance, checkpoints |
 | **Month Chart** *(added 2026-11)* | The selected month as a printable dashboard: balance tiles, a deposits/withdrawals column chart, and both sides listed (section 3.2.1) |
-| **Upcoming** | Overdue, due in the next 7–14 days, and unpaid items this month, across months |
-| **Spending** *(phase 4)* | Debit purchases per period against the estimate, by category |
+| **Upcoming** *(removed 2026-11)* | Overdue, due in the next 7–14 days, and unpaid items this month, across months |
+| **Spending** *(phase 4; removed 2026-11)* | Debit purchases per period against the estimate, by category |
 | **Bank Transactions** *(phase 4)* | Imported bank lines with review and matching |
-| **Import CSV** *(phase 4)* | The existing import wizard, aimed at a bank account |
+| **Import CSV** *(phase 4; built as its own Import Bank CSV screen)* | The existing import wizard, aimed at a bank account |
 | **Recurring Items** | Set up bills and deposits: name, amount, schedule, owner tag |
-| **History** | Month list with opening, closing, and variance; opens any past month |
+| **History** *(removed 2026-11)* | Month list with opening, closing, and variance; opens any past month |
 | **Accounts** | Bank account setup: name, institution, last 4 digits, starting balance |
 
 Categories, Vendor Mappings, and Import Templates stay on the Credit Cards
@@ -187,6 +212,8 @@ convenience only, not data.
   - `projected`: the amount is still a projection
   - `actual`: the deposit or withdrawal happened and its amount is confirmed
   - `skipped`: not due this month
+  - `excluded` *(added later)*: paid from another account, so listed but
+    not counted
 
   The statuses are only indicators for confirming each real amount. A past
   month is all Actual; the current month is a mix. (As built these replaced
@@ -196,8 +223,9 @@ convenience only, not data.
   Where the rest of this plan says planned, scheduled, or posted, read
   Projected, Projected-with-a-payment-set-up, and Actual.)
 
-  A Projected item past its expected posting date is overdue and uses the
-  attention colour. Actual rows are muted.
+  *(Not built: overdue marking.)* A Projected item past its expected
+  posting date was to be overdue, in the attention colour, with Actual rows
+  muted.
 - **Quick actions on a row:** Schedule, which takes a date, an optional
   confirmation code, and the actual amount if it differs; Mark posted,
   which takes the posted date and the actual amount; Skip; Edit; Move to
@@ -259,8 +287,8 @@ impliedDailySpend(p) = impliedSpend(p) / days(p)    (compared against the $50 ra
 ```
 
 - Each item uses `actualAmount` when set and `expectedAmount` otherwise.
-- `planned`, `scheduled`, and `posted` items all count toward the
-  projection. `skipped` items do not.
+- `projected` and `actual` items count toward the projection; `skipped`
+  and `excluded` items do not (`countsTowardBalance`).
 - An item counts in the period of its actual posted date once posted, and
   of its expected posting date before that.
 - The daily rate is stored on each month when the month is started. If the
@@ -478,7 +506,8 @@ everything in one request as it does today.
 ## 6. Phases
 
 Each phase ends with `npm test`, lint, and `next build` passing, and is
-committed on `cash-flow`.
+committed on `cash-flow`. The checkboxes below were never ticked off; the
+Status section at the top says what was actually built.
 
 ### Phase 0: Groundwork (before any push)
 
@@ -787,8 +816,9 @@ afterwards.
   with the actual amount when it posts.
 - **Weekly Spend** is a daily rate ($50) times the days in the period, and
   can be overridden for a single period.
-- **A payment is done when it posts.** `scheduled` is still outstanding,
-  and the posted date decides which period an item counts in.
+- **A payment is done when it posts.** A payment that is only set up is
+  still Projected, and the posted date decides which period an item
+  counts in.
 - **History** goes back to **January 2024** and all of it is imported. The
   workbook is a **Google Sheet**, one worksheet per month (section 6.1).
   The structure was read through the Google Sheets connector, and the
