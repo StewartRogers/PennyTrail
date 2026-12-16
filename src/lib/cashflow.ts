@@ -318,17 +318,23 @@ export function occurrenceKey(itemId: string, dueDate: string): string {
   return `${itemId}:${dueDate}`;
 }
 
-// A variable item (a card payment, a utility) starts each month at its most
-// recent posted amount — the best estimate available — and a fixed item at
-// its default.
+// How many recent payments a variable item's estimate averages.
+export const VARIABLE_AVERAGE_COUNT = 3;
+
+// A variable item (a card payment, a utility) starts each month at the
+// average of its last three Actual amounts, however many months back they
+// go — one month's spike or quiet month then moves the estimate only a
+// third as far. With fewer than three it averages those it has, and with
+// none it uses its default. A fixed item always uses its default.
 export function expectedAmountFor(item: CashFlowItem, entries: CashFlowEntry[]): number {
   if (item.amountMode === "fixed") return item.defaultAmount;
-  let latest: CashFlowEntry | null = null;
-  for (const e of entries) {
-    if (e.itemId !== item.id || e.status !== "actual") continue;
-    if (!latest || entryDate(e) > entryDate(latest)) latest = e;
-  }
-  return latest ? entryAmount(latest) : item.defaultAmount;
+  const recent = entries
+    .filter((e) => e.itemId === item.id && e.status === "actual")
+    .sort((a, b) => (entryDate(a) < entryDate(b) ? 1 : entryDate(a) > entryDate(b) ? -1 : 0))
+    .slice(0, VARIABLE_AVERAGE_COUNT);
+  if (recent.length === 0) return item.defaultAmount;
+  const totalCents = recent.reduce((sum, e) => sum + toCents(entryAmount(e)), 0);
+  return fromCents(Math.round(totalCents / recent.length));
 }
 
 // Each occurrence belongs to exactly one month: the month of its posting

@@ -494,14 +494,39 @@ describe("expectedAmountFor", () => {
     expect(expectedAmountFor(hydro, [])).toBe(150);
   });
 
-  it("uses the most recent posted amount for a variable item", () => {
+  it("averages a variable item's last three Actual amounts, however far back they go", () => {
     const history = [
+      entry({ itemId: "hydro", status: "actual", expectedAmount: 150, actualAmount: 999, postingDate: "2026-02-23" }),
+      entry({ itemId: "hydro", status: "actual", expectedAmount: 150, actualAmount: 100, postingDate: "2026-04-23" }),
       entry({ itemId: "hydro", status: "actual", expectedAmount: 150, actualAmount: 124.32, postingDate: "2026-08-23" }),
-      entry({ itemId: "hydro", status: "actual", expectedAmount: 150, actualAmount: 188.77, postingDate: "2026-10-23" }),
+      // Marked Actual without typing a figure: the projection is what posted.
+      entry({ itemId: "hydro", status: "actual", expectedAmount: 160, postingDate: "2026-10-23" }),
+      // Months between with nothing Actual don't count, nor do other statuses or items.
       entry({ itemId: "hydro", status: "projected", expectedAmount: 999, postingDate: "2026-12-23" }),
       entry({ itemId: "hydro", status: "skipped", expectedAmount: 0, postingDate: "2026-11-23" }),
+      entry({ itemId: "hydro", status: "excluded", expectedAmount: 5, postingDate: "2026-09-23" }),
+      entry({ itemId: "other", status: "actual", expectedAmount: 5, postingDate: "2026-10-01" }),
     ];
-    expect(expectedAmountFor(hydro, history)).toBe(188.77);
+    // (100 + 124.32 + 160) / 3 = 128.106…, to the cent
+    expect(expectedAmountFor(hydro, history)).toBe(128.11);
+  });
+
+  it("counts a paid date over the planned one when picking the latest", () => {
+    const history = [
+      entry({ itemId: "hydro", status: "actual", expectedAmount: 10, postingDate: "2026-10-01" }),
+      entry({ itemId: "hydro", status: "actual", expectedAmount: 20, postingDate: "2026-09-01" }),
+      entry({ itemId: "hydro", status: "actual", expectedAmount: 30, postingDate: "2026-08-01" }),
+      entry({ itemId: "hydro", status: "actual", expectedAmount: 90, postingDate: "2026-07-01", postedDate: "2026-11-01" }),
+    ];
+    expect(expectedAmountFor(hydro, history)).toBe(40); // 90, 10, 20
+  });
+
+  it("averages fewer than three when that's all there is", () => {
+    const history = [
+      entry({ itemId: "hydro", status: "actual", expectedAmount: 100, postingDate: "2026-09-23" }),
+      entry({ itemId: "hydro", status: "actual", expectedAmount: 0.1, actualAmount: 101.25, postingDate: "2026-10-23" }),
+    ];
+    expect(expectedAmountFor(hydro, history)).toBe(100.63); // 100.625 rounds up
   });
 
   it("always uses the default for a fixed item", () => {

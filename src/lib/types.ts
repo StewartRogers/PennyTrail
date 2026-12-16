@@ -183,7 +183,7 @@ export interface CashFlowItem {
   name: string;
   kind: CashFlowKind;
   // "variable" items (card payments, utilities) default each new month to
-  // the most recent posted amount instead of defaultAmount.
+  // the average of the last three Actual amounts instead of defaultAmount.
   amountMode: "fixed" | "variable";
   defaultAmount: number; // always positive; kind gives the sign
   recurrence: Recurrence;

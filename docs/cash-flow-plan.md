@@ -111,6 +111,9 @@ Item types this implies:
 - **Fixed bills:** rent, home insurance.
 - **Variable bills:** credit card payments (the amount depends on the
   statement) and utilities (BC Hydro and Fortis, possibly every two months).
+  A variable item starts each month at the average of its last three
+  Actual amounts, however many months back they go (fewer if it has fewer;
+  its default amount if it has none).
 - **Spend estimates:** one per period.
 - **Checkpoints:** one per period, holding the actual balance.
 

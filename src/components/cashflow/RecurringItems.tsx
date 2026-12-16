@@ -163,7 +163,7 @@ function ItemForm({ initial, onSave, onCancel, saveLabel, showApply }: { initial
           <div style={labelStyle}>Amount is</div>
           <select aria-label="Amount mode" value={d.amountMode} onChange={(e) => set("amountMode", e.target.value as Draft["amountMode"])} style={{ ...inputStyle, padding: "7px" }}>
             <option value="fixed">Fixed</option>
-            <option value="variable">Variable (use last posted)</option>
+            <option value="variable">Variable (average of last 3 actuals)</option>
           </select>
         </label>
       </div>
@@ -332,7 +332,12 @@ export function RecurringItems({ appState, onReload, accountId }: { appState: Ap
                         </td>
                         <td style={{ ...tdStyle, textAlign: "right", fontFamily: "var(--mono)" }}>
                           {fmtCurrency(item.defaultAmount)}
-                          <div style={{ fontSize: 11, color: "var(--muted)", fontFamily: "var(--font-sans), sans-serif" }}>{item.amountMode === "variable" ? "varies" : "fixed"}</div>
+                          <div style={{ fontSize: 11, color: "var(--muted)", fontFamily: "var(--font-sans), sans-serif" }}>{item.amountMode === "variable" ? (
+                              <span title="Each month starts at the average of the last 3 Actual amounts; this amount is used until there is one">varies</span>
+                            ) : (
+                              "fixed"
+                            )}
+                          </div>
                         </td>
                         <td style={tdStyle}>{SETTLEMENT_LABELS[item.settlement]}</td>
                         <td style={{ ...tdStyle, whiteSpace: "nowrap", textAlign: "right" }}>
