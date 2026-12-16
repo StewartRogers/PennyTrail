@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CashFlowMonthView } from "@/components/cashflow/CashFlowMonthView";
-import { plainAmountText } from "@/components/cashflow/shared";
+import { itemDisplayName, plainAmountText } from "@/components/cashflow/shared";
 import { ToastProvider } from "@/components/ToastContext";
 import { addCashFlowEntry, startCashFlowMonth, updateCashFlowEntry, updateCashFlowMonth } from "@/lib/api";
-import type { AppState, BankAccount, CashFlowEntry, CashFlowMonth } from "@/lib/types";
+import type { AppState, BankAccount, CashFlowEntry, CashFlowItem, CashFlowMonth } from "@/lib/types";
 import { makeAppState } from "../helpers/fixtures";
 
 vi.mock("@/lib/api", () => ({
@@ -282,6 +282,9 @@ describe("CashFlowMonthView", () => {
     const { month, entries } = october();
     renderView(makeAppState({ bankAccounts: [account], cashFlowMonths: [month], cashFlowEntries: entries }));
     fireEvent.click(screen.getAllByRole("button", { name: "+ Add an item to this period" })[2]);
+    // Nothing to name until "One-time item" is chosen.
+    expect(screen.queryByLabelText("New item name")).toBeNull();
+    fireEvent.change(screen.getByLabelText("New item"), { target: { value: "one-time" } });
     expect((screen.getByLabelText("New item kind") as HTMLSelectElement).value).toBe("bill");
     expect(within(screen.getByLabelText("New item kind")).getByText("Withdrawal (−)")).toHaveValue("bill");
     fireEvent.change(screen.getByLabelText("New item name"), { target: { value: "Refund" } });
@@ -289,6 +292,49 @@ describe("CashFlowMonthView", () => {
     fireEvent.change(screen.getByLabelText("New item amount"), { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(addCashFlowEntry).toHaveBeenCalledWith({ monthId: "m_oct", name: "Refund", kind: "deposit", postingDate: "2026-10-31", expectedAmount: 40 }));
+  });
+
+  it("adds one of the account's recurring items with its kind and usual amount", async () => {
+    const { month, entries } = october();
+    const item = (o: Partial<CashFlowItem>): CashFlowItem => ({ id: "x", accountId: "acct", name: "", kind: "bill", amountMode: "fixed", defaultAmount: 0, recurrence: { type: "monthly", day: 1 }, roll: "next", settlement: "manual", active: true, ...o });
+    const items = [
+      item({ id: "visa", name: "Wealthsimple (Visa)", matchText: "WEALTHSIMPLE", defaultAmount: 412.5, recurrence: { type: "monthly", day: "last" } }),
+      item({ id: "pay", name: "Kerri Pay", owner: "KA", kind: "deposit", defaultAmount: 2400 }),
+      item({ id: "gone", name: "Cancelled card", active: false }),
+      item({ id: "elsewhere", name: "Other account", accountId: "acct_2" }),
+    ];
+    renderView(makeAppState({ bankAccounts: [account], cashFlowMonths: [month], cashFlowEntries: entries, cashFlowItems: items }));
+    fireEvent.click(screen.getAllByRole("button", { name: "+ Add an item to this period" })[2]);
+    const picker = screen.getByLabelText("New item");
+    // Active items on this account, by name, then the one-time choice.
+    expect(within(picker).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose an item…", "Kerri Pay [KA]", "Wealthsimple (Visa) (WEALTHSIMPLE)", "One-time item…"]);
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    fireEvent.change(picker, { target: { value: "pay" } });
+    expect((screen.getByLabelText("New item kind") as HTMLSelectElement).value).toBe("deposit");
+    expect(screen.getByLabelText("New item kind")).toBeDisabled();
+    fireEvent.change(picker, { target: { value: "visa" } });
+    expect((screen.getByLabelText("New item kind") as HTMLSelectElement).value).toBe("bill");
+    expect(screen.getByLabelText("New item amount")).toHaveValue("412.50");
+    expect(screen.queryByLabelText("New item name")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(addCashFlowEntry).toHaveBeenCalledWith({ monthId: "m_oct", itemId: "visa", postingDate: "2026-10-31", expectedAmount: 412.5 }));
+  });
+
+  it("labels a recurring item as Name (bank text to match) [owner], without empty brackets", () => {
+    expect(itemDisplayName({ name: "BC Hydro", matchText: "BC HYDRO", owner: "SR" })).toBe("BC Hydro (BC HYDRO) [SR]");
+    expect(itemDisplayName({ name: "Kerri Pay", owner: "KA" })).toBe("Kerri Pay [KA]");
+    expect(itemDisplayName({ name: "BC Hydro", matchText: "BC HYDRO", owner: "" })).toBe("BC Hydro (BC HYDRO)");
+    expect(itemDisplayName({ name: "Fortis", matchText: " ", owner: undefined })).toBe("Fortis");
+  });
+
+  it("shows a linked entry's vendor and owner after its name, and nothing for a one-off", () => {
+    const { month, entries } = october();
+    const linked = entries.map((x) => (x.name === "Hydro" ? { ...x, itemId: "hydro" } : x.name === "Simplii" ? { ...x, itemId: null } : x));
+    const hydro: CashFlowItem = { id: "hydro", accountId: "acct", name: "Hydro", kind: "bill", amountMode: "variable", defaultAmount: 0, recurrence: { type: "monthly", day: 23 }, roll: "next", settlement: "manual", active: false, matchText: "BC HYDRO", owner: "SR" };
+    renderView(makeAppState({ bankAccounts: [account], cashFlowMonths: [month], cashFlowEntries: linked, cashFlowItems: [hydro] }));
+    const row = (name: string) => screen.getByLabelText(`Name of ${name}`).closest("tr")!;
+    expect(within(row("Hydro")).getByText("(BC HYDRO) [SR]")).toBeInTheDocument();
+    expect(row("Simplii").textContent).not.toMatch(/[[(]/);
   });
 
   it("copies a withdrawal as a bare number for the banking app", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { BankAccount, CashFlowEntry, CashFlowMonth, DayOfMonth, EntryStatus, Recurrence, Settlement } from "@/lib/types";
+import type { BankAccount, CashFlowEntry, CashFlowItem, CashFlowMonth, DayOfMonth, EntryStatus, Recurrence, Settlement } from "@/lib/types";
 import { parseAmount } from "@/lib/csv";
 import { fmtCurrency } from "@/lib/format";
 import { bcTodayIso, fmtBcDateTime } from "@/lib/bcTime";
@@ -16,6 +16,19 @@ export function todayIso(): string {
 
 export function currentMonthKey(): string {
   return todayIso().slice(0, 7);
+}
+
+// What identifies a recurring item beyond its name: "(bank text to match)
+// [owner]", each part left out when the item doesn't have it.
+export function itemVendorOwner(item: Pick<CashFlowItem, "matchText" | "owner">): string {
+  const vendor = item.matchText?.trim();
+  const owner = item.owner?.trim();
+  return [vendor ? `(${vendor})` : "", owner ? `[${owner}]` : ""].filter(Boolean).join(" ");
+}
+
+// "Name (bank text to match) [owner]" — how a recurring item is shown.
+export function itemDisplayName(item: Pick<CashFlowItem, "name" | "matchText" | "owner">): string {
+  return [item.name, itemVendorOwner(item)].filter(Boolean).join(" ");
 }
 
 export function longMonthLabel(monthKey: string): string {

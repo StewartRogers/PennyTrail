@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { AppState, CashFlowEntry, CashFlowMonth, EntryStatus } from "@/lib/types";
+import type { AppState, CashFlowEntry, CashFlowItem, CashFlowMonth, EntryStatus } from "@/lib/types";
 import {
   addCashFlowEntry,
   deleteCashFlowEntry,
@@ -10,7 +10,7 @@ import {
   updateCashFlowEntry,
   updateCashFlowMonth,
 } from "@/lib/api";
-import { entriesForMonth, entryAmount, entryDate, summarizeMonth, type EntryRow, type MonthSummary, type PeriodSummary } from "@/lib/cashflow";
+import { entriesForMonth, entryAmount, entryDate, expectedAmountFor, summarizeMonth, type EntryRow, type MonthSummary, type PeriodSummary } from "@/lib/cashflow";
 import { suggestCheckpointBalances, type CheckpointSuggestion } from "@/lib/bankMatching";
 import { addMonths, monthEnd } from "@/lib/dates";
 import { isValidIsoDate } from "@/lib/request";
@@ -28,6 +28,8 @@ import {
   Tag,
   TextCell,
   errorMessage,
+  itemDisplayName,
+  itemVendorOwner,
   longMonthLabel,
   monthsForAccount,
   parseMoneyInput,
@@ -217,6 +219,13 @@ function StartedMonth({ appState, month, run }: { appState: AppState; month: Cas
   const lowPoint = summary.lowPoint;
   const lowThreshold = appState.bankAccounts.find((a) => a.id === month.accountId)?.lowBalanceThreshold ?? 0;
   const notProjected = entries.filter((e) => e.status !== "projected").length;
+  // What "+ Add an item" offers besides a one-time entry.
+  const items = useMemo(
+    () => appState.cashFlowItems.filter((i) => i.accountId === month.accountId && i.active).sort((a, b) => a.name.localeCompare(b.name)),
+    [appState.cashFlowItems, month.accountId]
+  );
+  // Every item, inactive ones too: an entry keeps showing its item's vendor and owner.
+  const itemsById = useMemo(() => new Map(appState.cashFlowItems.map((i) => [i.id, i])), [appState.cashFlowItems]);
   const settingLabel = { fontSize: 12.5, color: "var(--muted)" };
   const settingInput = { border: "1px solid var(--border)", background: "var(--panel)", width: 120, fontWeight: 600 };
 
@@ -280,6 +289,9 @@ function StartedMonth({ appState, month, run }: { appState: AppState; month: Cas
           isLast={p.index === summary.periods.length - 1}
           canRemove={summary.periods.length > 1}
           suggestion={suggestions.get(p.period.id)}
+          items={items}
+          itemsById={itemsById}
+          allEntries={appState.cashFlowEntries}
           run={run}
         />
       ))}
@@ -328,6 +340,9 @@ function PeriodBlock({
   isLast,
   canRemove,
   suggestion,
+  items,
+  itemsById,
+  allEntries,
   run,
 }: {
   month: CashFlowMonth;
@@ -335,6 +350,9 @@ function PeriodBlock({
   isLast: boolean;
   canRemove: boolean;
   suggestion: CheckpointSuggestion | undefined;
+  items: CashFlowItem[];
+  itemsById: Map<string, CashFlowItem>;
+  allEntries: CashFlowEntry[];
   run: Run;
 }) {
   const [adding, setAdding] = useState(false);
@@ -393,9 +411,9 @@ function PeriodBlock({
             <td style={tdStyle} />
           </tr>
           {p.rows.map((row) => (
-            <EntryRowView key={row.entry.id} row={row} run={run} />
+            <EntryRowView key={row.entry.id} row={row} item={row.entry.itemId ? itemsById.get(row.entry.itemId) : undefined} run={run} />
           ))}
-          {adding && <AddEntryRow month={month} defaultDate={p.end} run={run} onDone={() => setAdding(false)} />}
+          {adding && <AddEntryRow month={month} defaultDate={p.end} items={items} allEntries={allEntries} run={run} onDone={() => setAdding(false)} />}
           {/* Yellow while the balance is projected, green once the actual is typed over it. */}
           <tr data-balance={p.actual === undefined ? "projected" : "actual"} style={{ background: p.actual === undefined ? "var(--row-projected)" : "var(--row-actual)" }}>
             <td style={{ ...tdStyle, paddingLeft: 16, fontWeight: 700, letterSpacing: "0.02em" }}>{label}</td>
@@ -448,8 +466,10 @@ function PeriodBlock({
   );
 }
 
-function EntryRowView({ row, run }: { row: EntryRow; run: Run }) {
+function EntryRowView({ row, item, run }: { row: EntryRow; item: CashFlowItem | undefined; run: Run }) {
   const e = row.entry;
+  // The entry's own name stays editable; the item's vendor and owner follow it.
+  const vendorOwner = item ? itemVendorOwner(item) : "";
   const shownDate = entryDate(e);
   const update = (patch: Parameters<typeof updateCashFlowEntry>[1], success?: string) => run(() => updateCashFlowEntry(e.id, patch), success);
   // Excluded rows read like Actual ones (it was paid, just from another
@@ -476,6 +496,7 @@ function EntryRowView({ row, run }: { row: EntryRow; run: Run }) {
       <td style={{ ...tdStyle, paddingLeft: 10, minWidth: 210 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <TextCell ariaLabel={`Name of ${e.name}`} value={e.name} onCommit={(v) => (v ? update({ name: v }) : Promise.resolve())} style={{ fontWeight: muted ? 400 : 600, minWidth: 120 }} />
+          {vendorOwner && <span style={{ color: "var(--muted)", fontSize: 12, whiteSpace: "nowrap" }}>{vendorOwner}</span>}
           {!e.itemId && <Tag title="Not from a recurring item">one-off</Tag>}
         </div>
       </td>
@@ -563,17 +584,52 @@ function AmountCell({ entry: e, update }: { entry: CashFlowEntry; update: (patch
   );
 }
 
-function AddEntryRow({ month, defaultDate, run, onDone }: { month: CashFlowMonth; defaultDate: string; run: Run; onDone: () => void }) {
+// A row is added either from a recurring item — its name and kind are the
+// item's, the amount starts at its usual estimate, and the entry stays linked
+// to the item — or as a one-time entry with a name of its own.
+const ONE_TIME = "one-time";
+
+
+function AddEntryRow({
+  month,
+  defaultDate,
+  items,
+  allEntries,
+  run,
+  onDone,
+}: {
+  month: CashFlowMonth;
+  defaultDate: string;
+  items: CashFlowItem[];
+  allEntries: CashFlowEntry[];
+  run: Run;
+  onDone: () => void;
+}) {
+  const [source, setSource] = useState("");
   const [name, setName] = useState("");
   const [kind, setKind] = useState<CashFlowEntry["kind"]>("bill");
   const [date, setDate] = useState(defaultDate);
   const [amount, setAmount] = useState("");
+  const item = items.find((i) => i.id === source);
+  const oneTime = source === ONE_TIME;
   const parsed = parseMoneyInput(amount);
-  const valid = name.trim() !== "" && isValidIsoDate(date) && date.startsWith(month.month) && parsed !== null && parsed >= 0;
+  const valid = (item !== undefined || (oneTime && name.trim() !== "")) && isValidIsoDate(date) && date.startsWith(month.month) && parsed !== null && parsed >= 0;
+
+  function choose(value: string) {
+    setSource(value);
+    const chosen = items.find((i) => i.id === value);
+    if (chosen) {
+      setKind(chosen.kind);
+      setAmount(expectedAmountFor(chosen, allEntries).toFixed(2));
+    }
+  }
 
   async function add() {
     if (!valid) return;
-    await run(() => addCashFlowEntry({ monthId: month.id, name: name.trim(), kind, postingDate: date, expectedAmount: parsed! }), `Added ${name.trim()}`)
+    const input = item
+      ? { monthId: month.id, itemId: item.id, postingDate: date, expectedAmount: parsed! }
+      : { monthId: month.id, name: name.trim(), kind, postingDate: date, expectedAmount: parsed! };
+    await run(() => addCashFlowEntry(input), `Added ${item ? item.name : name.trim()}`)
       .then(onDone)
       .catch(() => {});
   }
@@ -581,14 +637,38 @@ function AddEntryRow({ month, defaultDate, run, onDone }: { month: CashFlowMonth
   return (
     <tr>
       <td style={{ ...tdStyle, paddingLeft: 10 }}>
-        <input aria-label="New item name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" style={{ ...inputStyle, width: "100%" }} />
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <select aria-label="New item" autoFocus value={source} onChange={(e) => choose(e.target.value)} style={{ ...inputStyle, padding: "4px", width: "100%" }}>
+            <option value="" disabled>
+              Choose an item…
+            </option>
+            {items.length > 0 && (
+              <optgroup label="Recurring items">
+                {items.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {itemDisplayName(i)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <option value={ONE_TIME}>One-time item…</option>
+          </select>
+          {oneTime && <input aria-label="New item name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" style={{ ...inputStyle, width: "100%" }} />}
+        </div>
       </td>
       <td style={tdStyle}>
         <input aria-label="New item date" type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, padding: "3px 4px", fontSize: 12 }} />
       </td>
       <td colSpan={2} style={tdStyle}>
         <span style={{ display: "inline-flex", gap: 6 }}>
-          <select aria-label="New item kind" value={kind} onChange={(e) => setKind(e.target.value as CashFlowEntry["kind"])} style={{ ...inputStyle, padding: "4px" }}>
+          <select
+            aria-label="New item kind"
+            value={kind}
+            disabled={item !== undefined}
+            title={item ? "Set by the recurring item" : undefined}
+            onChange={(e) => setKind(e.target.value as CashFlowEntry["kind"])}
+            style={{ ...inputStyle, padding: "4px" }}
+          >
             <option value="bill">Withdrawal (−)</option>
             <option value="deposit">Deposit (+)</option>
           </select>

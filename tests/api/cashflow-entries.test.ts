@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { setupScratchDataDir } from "../helpers/testStore";
-import { addEntry, createAccount, deleteEntry, patchEntry, readStore, startMonth } from "../helpers/cashflowApi";
+import { addEntry, createAccount, createItem, deleteEntry, patchEntry, readStore, startMonth } from "../helpers/cashflowApi";
 
 setupScratchDataDir();
 
@@ -24,6 +24,30 @@ describe("POST /api/cashflow/entries", () => {
     expect((await addEntry({ monthId: month.id, name: "X", kind: "bill", postingDate: "2026-10-01", expectedAmount: -1 })).status).toBe(400);
     expect((await addEntry({ monthId: month.id, name: "X", kind: "loan", postingDate: "2026-10-01", expectedAmount: 1 })).status).toBe(400);
     expect((await addEntry({ monthId: "nope", name: "X", kind: "bill", postingDate: "2026-10-01", expectedAmount: 1 })).status).toBe(400);
+    expect((await readStore()).cashFlowEntries).toHaveLength(0);
+  });
+
+  it("adds a recurring item, taking its name, kind, and settlement, linked to the occurrence it stands for", async () => {
+    const { account } = await october();
+    const { body: item } = await createItem({ accountId: account.id, name: "Wealthsimple (Visa)", kind: "bill", roll: "next", settlement: "auto", defaultAmount: 400, recurrence: { type: "monthly", day: "last" } });
+    // January 2027 opens without it: the 31st is a Sunday and rolls into February.
+    const { body: jan } = await startMonth({ accountId: account.id, month: "2027-01", openingBalance: 1000 });
+    expect(jan.entries).toHaveLength(0);
+    const { status, body } = await addEntry({ monthId: jan.month.id, itemId: item.id, name: "ignored", kind: "deposit", postingDate: "2027-01-29", expectedAmount: 412.5 });
+    expect(status).toBe(201);
+    expect(body).toMatchObject({ itemId: item.id, name: "Wealthsimple (Visa)", kind: "bill", settlement: "auto", occurrenceKey: `${item.id}:2027-01-31`, dueDate: "2027-01-31", postingDate: "2027-01-29", expectedAmount: 412.5 });
+    // So February doesn't add January's payment a second time.
+    const { body: feb } = await startMonth({ accountId: account.id, month: "2027-02" });
+    expect(feb.entries.map((e: { dueDate: string }) => e.dueDate)).toEqual([]);
+  });
+
+  it("refuses an unknown recurring item, or one from another account, and saves nothing", async () => {
+    const { month } = await october();
+    const { body: other } = await createAccount({ name: "Savings", last4: "1111" });
+    const { body: item } = await createItem({ accountId: other.id, name: "Elsewhere", kind: "bill", defaultAmount: 10, recurrence: { type: "monthly", day: 5 } });
+    expect((await addEntry({ monthId: month.id, itemId: item.id, postingDate: "2026-10-05", expectedAmount: 10 })).status).toBe(400);
+    expect((await addEntry({ monthId: month.id, itemId: "nope", postingDate: "2026-10-05", expectedAmount: 10 })).status).toBe(400);
+    expect((await addEntry({ monthId: month.id, itemId: 7, postingDate: "2026-10-05", expectedAmount: 10 })).status).toBe(400);
     expect((await readStore()).cashFlowEntries).toHaveLength(0);
   });
 

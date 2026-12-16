@@ -10,6 +10,7 @@ import {
   isPaymentSetUp,
   monthFlow,
   needsScheduling,
+  occurrenceForAddedEntry,
   periodIndexForDate,
   periodSpans,
   periodSpend,
@@ -506,6 +507,32 @@ describe("expectedAmountFor", () => {
   it("always uses the default for a fixed item", () => {
     const rent = item({ id: "rent", amountMode: "fixed", defaultAmount: 1500 });
     expect(expectedAmountFor(rent, [entry({ itemId: "rent", status: "actual", actualAmount: 1400 })])).toBe(1500);
+  });
+});
+
+describe("occurrenceForAddedEntry", () => {
+  // Due on the last day; January 31, 2027 is a Sunday, so it rolls to
+  // Monday February 1 and starting January leaves it out.
+  const visa = item({ id: "visa", name: "Wealthsimple (Visa)", recurrence: { type: "monthly", day: "last" } });
+
+  it("keys a hand-added month-end bill to this month's occurrence, so next month doesn't add it again", () => {
+    const added = occurrenceForAddedEntry({ item: visa, monthKey: "2027-01", date: "2027-01-29", entries: [] });
+    expect(added).toEqual({ occurrenceKey: "visa:2027-01-31", dueDate: "2027-01-31" });
+    const jan = entry({ monthId: "m_jan", itemId: "visa", ...added!, postingDate: "2027-01-29" });
+    const feb = generateMonthEntries({ items: [visa], month: month({ id: "m_feb", month: "2027-02" }), holidays: account.bankHolidays, existing: [jan], newId });
+    expect(feb).toEqual([]);
+  });
+
+  it("gives an extra payment no key when this month's occurrence already has an entry", () => {
+    const rogers = item({ id: "rogers", recurrence: { type: "monthly", day: 8 } });
+    const generated = entry({ itemId: "rogers", occurrenceKey: "rogers:2027-01-08", postingDate: "2027-01-08" });
+    expect(occurrenceForAddedEntry({ item: rogers, monthKey: "2027-01", date: "2027-01-20", entries: [generated] })).toBeNull();
+  });
+
+  it("picks the free occurrence nearest the chosen date", () => {
+    const pay = item({ id: "pay", kind: "deposit", recurrence: { type: "semiMonthly", days: [15, "last"] } });
+    expect(occurrenceForAddedEntry({ item: pay, monthKey: "2027-01", date: "2027-01-14", entries: [] })?.dueDate).toBe("2027-01-15");
+    expect(occurrenceForAddedEntry({ item: pay, monthKey: "2027-01", date: "2027-01-28", entries: [] })?.dueDate).toBe("2027-01-31");
   });
 });
 

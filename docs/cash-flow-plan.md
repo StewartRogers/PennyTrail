@@ -318,6 +318,15 @@ impliedDailySpend(p) = impliedSpend(p) / days(p)    (compared against the $50 ra
 - Moving an entry's posting date by hand, for example when a payment
   actually cleared a day late, can move it to a different period or month.
   The nominal due date stays as it was.
+- A recurring item is shown as "Name (bank text to match) [owner]" on
+  Recurring Items, in This Month's rows, and in the add-item picker; a
+  part the item doesn't have is left out, brackets and all.
+- "+ Add an item" picks one of the account's active recurring items or a
+  one-time item. A recurring item added by hand takes the item's name,
+  kind, and settlement, and claims that item's occurrence due this month
+  that has no entry yet, so a month-end bill that rolled into next month
+  and was added back here isn't generated again when next month starts.
+  With none free, it's an extra payment with no occurrence key.
 - Editing a recurring item changes future months only. The edit dialog
   offers "also update this month's unpaid entries". Past months are never
   rewritten, which is what keeps the history reliable.

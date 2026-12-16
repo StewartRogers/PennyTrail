@@ -8,7 +8,7 @@ import { isValidMonthKey } from "@/lib/dates";
 import { fmtCurrency } from "@/lib/format";
 import { useToast } from "../ToastContext";
 import { PageTitle, PrimaryButton, SecondaryButton, inputStyle, labelStyle } from "../ui";
-import { ConfirmButton, SETTLEMENT_LABELS, SmallButton, Tag, currentMonthKey, describeRecurrence, errorMessage, parseMoneyInput, tdStyle, thStyle, todayIso } from "./shared";
+import { ConfirmButton, SETTLEMENT_LABELS, SmallButton, currentMonthKey, describeRecurrence, errorMessage, itemDisplayName, parseMoneyInput, tdStyle, thStyle, todayIso } from "./shared";
 
 const ROLL_LABELS: Record<RollRule, string> = {
   next: "Next business day",
@@ -322,12 +322,12 @@ export function RecurringItems({ appState, onReload, accountId }: { appState: Ap
                     ) : (
                       <tr key={item.id}>
                         <td style={{ ...tdStyle, paddingLeft: 16, fontWeight: 600 }}>
-                          {item.name} {item.owner && <Tag>{item.owner}</Tag>}
+                          {itemDisplayName(item)}
                         </td>
                         <td style={tdStyle}>
                           {describeRecurrence(item.recurrence)}
                           <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
-                            {ROLL_LABELS[item.roll]} on weekends and holidays{item.matchText ? ` · matches “${item.matchText}”` : ""}
+                            {ROLL_LABELS[item.roll]} on weekends and holidays
                           </div>
                         </td>
                         <td style={{ ...tdStyle, textAlign: "right", fontFamily: "var(--mono)" }}>

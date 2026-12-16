@@ -245,7 +245,13 @@ export function deleteCashFlowMonth(id: string): Promise<{ deletedEntries: numbe
   return request(`/api/cashflow/months/${id}`, { method: "DELETE", body: JSON.stringify({ confirm: true }) });
 }
 
-export function addCashFlowEntry(input: { monthId: string; name: string; kind: "bill" | "deposit"; postingDate: string; expectedAmount: number; notes?: string }): Promise<CashFlowEntry> {
+// Either a recurring item (`itemId`; the server takes its name and kind) or a
+// one-time entry with its own name and kind.
+export function addCashFlowEntry(
+  input:
+    | { monthId: string; itemId: string; postingDate: string; expectedAmount: number; notes?: string }
+    | { monthId: string; name: string; kind: "bill" | "deposit"; postingDate: string; expectedAmount: number; notes?: string }
+): Promise<CashFlowEntry> {
   return request("/api/cashflow/entries", { method: "POST", body: JSON.stringify(input) });
 }
 

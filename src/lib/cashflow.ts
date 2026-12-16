@@ -397,6 +397,28 @@ export function generateMonthEntries(args: {
   return created.sort(byEntryDate);
 }
 
+// An entry added by hand for a recurring item stands for that item's
+// occurrence due this month that has no entry anywhere yet — the one nearest
+// the chosen date. That is a month-end bill whose business-day roll carried
+// it into next month, added back to this one: keyed, it can't be generated
+// again when next month starts. With every occurrence due this month already
+// present, the entry is an extra payment and gets no key.
+export function occurrenceForAddedEntry(args: {
+  item: CashFlowItem;
+  monthKey: string;
+  date: string;
+  entries: CashFlowEntry[];
+}): { occurrenceKey: string; dueDate: string } | null {
+  const { item, monthKey, date, entries } = args;
+  const taken = new Set(entries.map((e) => e.occurrenceKey).filter(Boolean));
+  let best: string | null = null;
+  for (const dueDate of occurrencesBetween(item.recurrence, monthStart(monthKey), monthEnd(monthKey))) {
+    if (taken.has(occurrenceKey(item.id, dueDate))) continue;
+    if (best === null || Math.abs(daysBetween(dueDate, date)) < Math.abs(daysBetween(best, date))) best = dueDate;
+  }
+  return best === null ? null : { occurrenceKey: occurrenceKey(item.id, best), dueDate: best };
+}
+
 export type StartMonthResult =
   | { month: CashFlowMonth; entries: CashFlowEntry[] }
   | { error: "exists" | "opening_required" };
