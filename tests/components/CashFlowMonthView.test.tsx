@@ -327,14 +327,18 @@ describe("CashFlowMonthView", () => {
     expect(itemDisplayName({ name: "Fortis", matchText: " ", owner: undefined })).toBe("Fortis");
   });
 
-  it("shows a linked entry's vendor and owner after its name, and nothing for a one-off", () => {
+  it("shows a linked entry under its recurring item's current name, and a one-off under its own", () => {
     const { month, entries } = october();
-    const linked = entries.map((x) => (x.name === "Hydro" ? { ...x, itemId: "hydro" } : x.name === "Simplii" ? { ...x, itemId: null } : x));
-    const hydro: CashFlowItem = { id: "hydro", accountId: "acct", name: "Hydro", kind: "bill", amountMode: "variable", defaultAmount: 0, recurrence: { type: "monthly", day: 23 }, roll: "next", settlement: "manual", active: false, matchText: "BC HYDRO", owner: "SR" };
+    // Hydro was generated under an old name; the item has been renamed since (and turned off).
+    const linked = entries.map((x) => (x.name === "Hydro" ? { ...x, name: "Hydro (old name)", itemId: "hydro" } : x.name === "Simplii" ? { ...x, itemId: null } : x));
+    const hydro: CashFlowItem = { id: "hydro", accountId: "acct", name: "BC Hydro", kind: "bill", amountMode: "variable", defaultAmount: 0, recurrence: { type: "monthly", day: 23 }, roll: "next", settlement: "manual", active: false, matchText: "BC HYDRO", owner: "SR" };
     renderView(makeAppState({ bankAccounts: [account], cashFlowMonths: [month], cashFlowEntries: linked, cashFlowItems: [hydro] }));
-    const row = (name: string) => screen.getByLabelText(`Name of ${name}`).closest("tr")!;
-    expect(within(row("Hydro")).getByText("(BC HYDRO) [SR]")).toBeInTheDocument();
-    expect(row("Simplii").textContent).not.toMatch(/[[(]/);
+    expect(screen.getByLabelText("Name of BC Hydro")).toHaveTextContent("BC Hydro (BC HYDRO) [SR]");
+    expect(screen.queryByText(/old name/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy the withdrawal amount of BC Hydro" })).toBeInTheDocument();
+    // A one-off keeps its own, editable name, with no brackets.
+    const simplii = screen.getByLabelText("Name of Simplii");
+    expect(simplii.closest("tr")!.textContent).not.toMatch(/[[(]/);
   });
 
   it("copies a withdrawal as a bare number for the banking app", async () => {

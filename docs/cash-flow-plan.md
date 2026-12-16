@@ -320,7 +320,10 @@ impliedDailySpend(p) = impliedSpend(p) / days(p)    (compared against the $50 ra
   The nominal due date stays as it was.
 - A recurring item is shown as "Name (bank text to match) [owner]" on
   Recurring Items, in This Month's rows, and in the add-item picker; a
-  part the item doesn't have is left out, brackets and all.
+  part the item doesn't have is left out, brackets and all. A row linked
+  to an item shows the item's current name in every month, so renaming
+  the item renames its rows on screen; the name stored on the entry is
+  only edited (and shown) for a one-time row.
 - "+ Add an item" picks one of the account's active recurring items or a
   one-time item. A recurring item added by hand takes the item's name,
   kind, and settlement, and claims that item's occurrence due this month

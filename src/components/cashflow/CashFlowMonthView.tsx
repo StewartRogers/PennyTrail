@@ -29,7 +29,6 @@ import {
   TextCell,
   errorMessage,
   itemDisplayName,
-  itemVendorOwner,
   longMonthLabel,
   monthsForAccount,
   parseMoneyInput,
@@ -468,8 +467,10 @@ function PeriodBlock({
 
 function EntryRowView({ row, item, run }: { row: EntryRow; item: CashFlowItem | undefined; run: Run }) {
   const e = row.entry;
-  // The entry's own name stays editable; the item's vendor and owner follow it.
-  const vendorOwner = item ? itemVendorOwner(item) : "";
+  // A row from a recurring item always shows the item as it is now named,
+  // in every month; renaming happens in Recurring Items. Only a one-time
+  // row (or one whose item was deleted) has a name of its own to edit.
+  const name = item ? item.name : e.name;
   const shownDate = entryDate(e);
   const update = (patch: Parameters<typeof updateCashFlowEntry>[1], success?: string) => run(() => updateCashFlowEntry(e.id, patch), success);
   // Excluded rows read like Actual ones (it was paid, just from another
@@ -495,14 +496,19 @@ function EntryRowView({ row, item, run }: { row: EntryRow; item: CashFlowItem | 
     >
       <td style={{ ...tdStyle, paddingLeft: 10, minWidth: 210 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <TextCell ariaLabel={`Name of ${e.name}`} value={e.name} onCommit={(v) => (v ? update({ name: v }) : Promise.resolve())} style={{ fontWeight: muted ? 400 : 600, minWidth: 120 }} />
-          {vendorOwner && <span style={{ color: "var(--muted)", fontSize: 12, whiteSpace: "nowrap" }}>{vendorOwner}</span>}
+          {item ? (
+            <span aria-label={`Name of ${name}`} title="From Recurring Items — rename it there" style={{ fontWeight: muted ? 400 : 600, padding: "3px 0" }}>
+              {itemDisplayName(item)}
+            </span>
+          ) : (
+            <TextCell ariaLabel={`Name of ${name}`} value={e.name} onCommit={(v) => (v ? update({ name: v }) : Promise.resolve())} style={{ fontWeight: muted ? 400 : 600, minWidth: 120 }} />
+          )}
           {!e.itemId && <Tag title="Not from a recurring item">one-off</Tag>}
         </div>
       </td>
       <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
         <DateCell
-          ariaLabel={`Date of ${e.name}`}
+          ariaLabel={`Date of ${name}`}
           value={shownDate}
           // Edits whichever date is shown: the real one once there is one.
           onCommit={(v) => update(e.postedDate !== undefined ? { postedDate: v } : { postingDate: v })}
@@ -514,18 +520,18 @@ function EntryRowView({ row, item, run }: { row: EntryRow; item: CashFlowItem | 
       {/* Withdrawals (money out) in the first column, deposits in the second. */}
       {e.kind === "bill" ? (
         <>
-          <AmountCell entry={e} update={update} />
+          <AmountCell entry={e} name={name} update={update} />
           <td style={tdStyle} />
         </>
       ) : (
         <>
           <td style={tdStyle} />
-          <AmountCell entry={e} update={update} />
+          <AmountCell entry={e} name={name} update={update} />
         </>
       )}
       <td style={tdStyle}>
         <select
-          aria-label={`Status of ${e.name}`}
+          aria-label={`Status of ${name}`}
           value={e.status}
           onChange={(ev) => update({ status: ev.target.value as EntryStatus }).catch(() => {})}
           style={{ ...inputStyle, padding: "3px 4px", fontSize: 12, color: statusColor(e), fontWeight: 600 }}
@@ -538,13 +544,13 @@ function EntryRowView({ row, item, run }: { row: EntryRow; item: CashFlowItem | 
         </select>
       </td>
       <td style={{ ...tdStyle, width: 140 }}>
-        <ConfirmationCell name={e.name} value={shownCode} recordedAt={e.confirmationRecordedAt} showInfo={settlement === "manual"} onCommit={commitCode} />
+        <ConfirmationCell name={name} value={shownCode} recordedAt={e.confirmationRecordedAt} showInfo={settlement === "manual"} onCommit={commitCode} />
       </td>
       <td style={{ ...tdStyle, textAlign: "right", fontFamily: "var(--mono)", color: row.balanceAfter < 0 ? "var(--attention)" : "var(--text)" }}>
         {fmtCurrency(row.balanceAfter)}
       </td>
       <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
-        <ConfirmButton label="×" confirmLabel="Delete" title={`Delete ${e.name}`} onConfirm={() => run(() => deleteCashFlowEntry(e.id), `Deleted ${e.name}`).catch(() => {})} />
+        <ConfirmButton label="×" confirmLabel="Delete" title={`Delete ${name}`} onConfirm={() => run(() => deleteCashFlowEntry(e.id), `Deleted ${name}`).catch(() => {})} />
       </td>
     </tr>
   );
@@ -559,11 +565,11 @@ function EntryRowView({ row, item, run }: { row: EntryRow; item: CashFlowItem | 
 // A withdrawal gets a copy icon that copies the bare number ("9999.99") for
 // pasting into the banking app — none on a deposit, or on a zero withdrawal.
 // Every withdrawal cell keeps the icon's space, so the amounts line up.
-function AmountCell({ entry: e, update }: { entry: CashFlowEntry; update: (patch: Parameters<typeof updateCashFlowEntry>[1]) => Promise<void> }) {
+function AmountCell({ entry: e, name, update }: { entry: CashFlowEntry; name: string; update: (patch: Parameters<typeof updateCashFlowEntry>[1]) => Promise<void> }) {
   const amount = entryAmount(e);
   const money = (
     <MoneyCell
-      ariaLabel={`Amount of ${e.name}`}
+      ariaLabel={`Amount of ${name}`}
       value={amount}
       onCommit={(v) => update(e.bankTransactionId ? { actualAmount: v ?? 0 } : { expectedAmount: v ?? 0, actualAmount: null })}
       // minWidth 0 lets the input shrink beside the copy icon in a flex row.
@@ -577,7 +583,7 @@ function AmountCell({ entry: e, update }: { entry: CashFlowEntry; update: (patch
       <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
         {money}
         <span style={{ width: 18, flexShrink: 0, display: "inline-flex", justifyContent: "center" }}>
-          {copyable && <CopyButton text={plainAmountText(amount)} ariaLabel={`Copy the withdrawal amount of ${e.name}`} />}
+          {copyable && <CopyButton text={plainAmountText(amount)} ariaLabel={`Copy the withdrawal amount of ${name}`} />}
         </span>
       </div>
     </td>
